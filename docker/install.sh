@@ -21,26 +21,30 @@ add_test_framework()
   fi
 }
 
-apk add curl
+apk add curl git
 
-# Install the newest bash_unit release. GitHub redirects releases/latest to
-# the newest release's tag, which is resolved here at build time so a rebuild
-# picks up the next release by itself.
-readonly BASH_UNIT_LATEST_URL=$(curl --silent --fail --output /dev/null --write-out '%{redirect_url}' \
-  https://github.com/bash-unit/bash_unit/releases/latest)
-readonly BASH_UNIT_TAG="${BASH_UNIT_LATEST_URL##*/}"
+# Install the newest bash_unit release, resolved here at build time so a
+# rebuild picks up the next release by itself. The newest is the highest
+# vX.Y.Z tag, not GitHub's releases/latest, which names whichever release
+# was published last, so a patch to an older line would win. git reads the
+# tags without the API, which rate limits by IP. busybox sed and sort, which
+# are the ones here, have no long options.
+readonly BASH_UNIT_TAG=$(git ls-remote --tags --refs https://github.com/bash-unit/bash_unit.git \
+  | sed -n 's|.*refs/tags/\(v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$|\1|p' \
+  | sort -V \
+  | tail -n 1)
 
-# An empty tag means the redirect could not be read or has changed shape,
+# An empty tag means the tags could not be read or have changed shape,
 # not that bash_unit stopped releasing, so stop rather than install nothing.
 if [ -z "${BASH_UNIT_TAG}" ]; then
-  echo 'Found no bash_unit release tag at github.com/bash-unit/bash_unit' >&2
+  echo 'Found no bash_unit vX.Y.Z tag at github.com/bash-unit/bash_unit' >&2
   exit 1
 fi
 
 curl --silent --fail --location --output /usr/bin/bash_unit \
   "https://raw.githubusercontent.com/bash-unit/bash_unit/${BASH_UNIT_TAG}/bash_unit"
 chmod +x /usr/bin/bash_unit
-apk del curl
+apk del curl git
 
 add_test_framework bash_unit "${BASH_UNIT_TAG#v}"
 cat /versions.json
